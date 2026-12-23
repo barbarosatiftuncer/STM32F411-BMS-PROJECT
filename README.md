@@ -1,63 +1,79 @@
-# 4-Cell Li-Ion Battery Management System (BMS) Monitor
+# 4S Li-Ion Battery Monitor on STM32F411
 
-This repository contains the hardware design, Proteus simulation, and embedded firmware for a low-cost 4S1P Lithium-Ion Battery Management System (BMS) Monitor. Developed on the STM32F411RE Nucleo platform, this project continuously monitors battery pack conditions, displays real-time telemetry, and autonomously disconnects the load when predefined safety limits are exceeded.
+A battery management system (BMS) monitor for a 4S1P lithium-ion pack. It measures cell voltages, pack current and ambient conditions, reports them over UART, and stops the load when a limit is exceeded.
 
-The entire firmware is implemented in **bare-metal C**. It bypasses high-level Hardware Abstraction Layer (HAL) libraries for peripheral operations, utilizing direct register-level access for maximum control and educational demonstration of microcontroller architecture.
+The peripheral drivers (ADC, I2C, USART, PWM and GPIO) are written at register level in C for the NUCLEO-F411RE. HAL is used only for start-up, the millisecond tick and clock queries.
 
-## System Architecture & Key Features
+<img width="480" alt="BMS circuit soldered on perfboard" src="https://github.com/user-attachments/assets/cd03aa26-2ced-4d3f-9d52-62889de37645" />
 
-### 1. Bare-Metal Firmware Implementation
-* **Register-Level Control:** Peripheral configuration, ADC reading, I2C communication, UART transmission, PWM control, and GPIO operations are written directly using STM32 device registers.
-* **Polling & DWT Timing:** The system avoids custom ISRs (Interrupt Service Routines), managing ADC, I2C, USART, and sensor data acquisition through polling in a main super-loop. Timing is achieved using the Data Watchpoint and Trace (DWT) cycle counter for precise microsecond delays required by the DHT22 sensor.
+## Features
 
-### 2. Battery Node & Cell Monitoring
-* **Voltage Sensing:** The system monitors four series-connected battery cells. Battery node voltages are scaled down using voltage divider circuits (with a scaling ratio of 5.545) before entering the STM32's ADC inputs. 
-* **Cell Voltage Calculation:** Individual cell voltages and State of Charge (SoC) percentages are mathematically derived by subtracting consecutive node voltages.
-* **Analog Multiplexing:** A CD74HC4051 analog multiplexer is integrated to allow the reading of multiple voltage channels efficiently.
+- **Cell monitoring:** four node voltages are read through dividers (ratio 5.545). Cell voltages are the differences between neighbouring nodes.
+- **State of charge:** a linear estimate per cell, from 3.2 V (0 %) to 4.2 V (100 %).
+- **Pack voltage and current:** INA226 over I2C.
+- **Ambient conditions:** temperature and pressure from a BME280, humidity from a DHT22 timed with the DWT cycle counter.
+- **Motor load:** speed set by a potentiometer, driven by TIM2 PWM through a 2N2222.
+- **Telemetry:** all values once per second over USART2 at 115200 baud.
 
-### 3. Comprehensive Telemetry via I2C & GPIO
-* **Current & Power:** An INA226 sensor communicates via I2C to precisely measure the main pack voltage and current.
-* **Environmental Data:** A BME280 sensor (via I2C) tracks system temperature and atmospheric pressure, while a DHT22 sensor (via a single GPIO line) monitors ambient humidity.
-* **UART Data Logging:** All sensor readings, calculated cell voltages, SoC, and motor status are transmitted at a 1 Hz update rate via USART2 (115200 baud) to a terminal interface (e.g., Tera Term).
+## Protection limits
 
-### 4. Safety Protection Logic & Actuation
-The system mimics the core protection philosophy of commercial BMS ICs by evaluating sensor data against strict safety thresholds.
-* **Thresholds:** The load is disconnected if the total pack voltage falls outside the 12.0 V – 17.2 V range, temperature exceeds 30°C, humidity exceeds 68%, pressure is outside 900–1100 hPa, or the motor PWM demand reaches 75%.
-* **Actuation & Indication:** In normal operation, a 2N2222 NPN transistor drives a DC motor based on a 10kΩ potentiometer's PWM demand (via TIM2) while a green LED remains active. 
-* **Fault State:** Upon detecting a safety violation or the activation of the latched emergency stop button (PB0), the firmware forces the TIM2 PWM output to its stop value, disables the green LED, illuminates the red LED, and outputs a fault message to the terminal.
+The motor stops, the red LED turns on and a fault message is sent when any of these is true:
 
----
+| Measurement | Fault condition |
+|---|---|
+| Pack voltage | below 12.0 V or above 17.2 V |
+| Temperature | above 30 °C |
+| Humidity | above 68 % |
+| Pressure | below 900 hPa or above 1100 hPa |
+| Motor demand | 75 % or more |
+| Stop button | pressed (latched; press again to release) |
 
-## Hardware Setup & Implementation
+## Pin map
 
-The physical circuit was systematically validated through Proteus simulations before being successfully transferred and soldered onto a perfboard (pertinaks). 
+| Pin | Function |
+|---|---|
+| PA0, PA1, PA4, PA6 | Battery nodes 1–4 (ADC1) |
+| PA7 | Speed potentiometer (ADC1) |
+| PA8 | DHT22 data |
+| PA15 | Motor PWM (TIM2_CH1, inverted) |
+| PA2, PA3 | USART2 TX, RX |
+| PB6, PB7 | I2C1 SCL, SDA (INA226 at 0x40, BME280 at 0x76) |
+| PB0 | Stop button (internal pull-up) |
+| PB4, PB5 | Green LED, red LED |
 
-### Proteus Simulation Schematic
+## Schematic
 
-<img width="571" height="437" alt="proteus" src="https://github.com/user-attachments/assets/4c28564d-b9bf-40ec-9037-c30a49631db9" />
+Simulated in Proteus before it was soldered.
 
-### Physical Circuit Integration (Perfboard)
-<img width="2688" height="4499" alt="Bms pertinaks" src="https://github.com/user-attachments/assets/cd03aa26-2ced-4d3f-9d52-62889de37645" />
+<img width="571" alt="Proteus schematic" src="https://github.com/user-attachments/assets/4c28564d-b9bf-40ec-9037-c30a49631db9" />
 
----
+## UART output
 
-## UART Telemetry Output
+<img width="568" alt="UART telemetry in the terminal" src="https://github.com/user-attachments/assets/a418660d-8573-4ee6-bf92-2c3d3d615a99" />
 
-Below is a demonstration of the data logged directly from the STM32F411RE via the UART terminal during operation:
+<img width="423" alt="UART telemetry in the terminal" src="https://github.com/user-attachments/assets/5a9b398d-ba02-497c-b634-2776a5bf98bc" />
 
-<img width="568" height="420" alt="uart2" src="https://github.com/user-attachments/assets/a418660d-8573-4ee6-bf92-2c3d3d615a99" />
+## Repository structure
 
+```
+Core/
+├── Inc/main.h
+└── Src/
+    ├── main.c                Application and register-level drivers
+    └── system_stm32f4xx.c    CMSIS system file (STMicroelectronics)
+```
 
-<img width="423" height="416" alt="uart1" src="https://github.com/user-attachments/assets/5a9b398d-ba02-497c-b634-2776a5bf98bc" />
+## Building
 
+This repository holds the application sources, not a complete IDE project.
 
----
+1. Create a NUCLEO-F411RE project with HAL in STM32CubeIDE.
+2. Replace the generated files in `Core/` with the ones here.
+3. Enable float support for `printf` (linker flag `-u _printf_float`).
+4. Build, flash, and open a serial terminal at 115200 baud.
 
-## Source Code & Register-Level Operations
+## Limitations
 
-The core logic of this project resides in the `main.c` file. Below is an overview of the primary operations handled entirely via STM32 registers:
-
-* **ADC Conversions:** Continuous single-channel reads configured via `ADC_SQR1` and `ADC_CR2` registers.
-* **I2C Protocol:** Custom implementation to write to and read from the INA226 and BME280 sensors.
-* **Safety Loop:** A fast 50 ms loop updates the soft-start PWM and LED states, while a slower 1-second loop recalculates battery stats and triggers safety flags if necessary.
-
+- Inputs are processed once per second, so a fault or the stop button can take up to about a second to stop the motor.
+- Protection acts on total pack voltage. There is no per-cell cut-off, over-current limit or cell balancing.
+- This is an educational prototype, not a certified battery protection circuit.

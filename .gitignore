@@ -1,0 +1,6 @@
+# STM32CubeIDE build output and workspace files
+Debug/
+Release/
+.metadata/
+.settings/
+*.launch
