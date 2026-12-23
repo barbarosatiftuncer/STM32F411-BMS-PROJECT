@@ -1,6 +1,7 @@
-# STM32CubeIDE build output and workspace files
+# STM32CubeIDE build output and machine-specific settings
 Debug/
 Release/
 .metadata/
-.settings/
+.settings/*
+!.settings/org.eclipse.core.resources.prefs
 *.launch
